@@ -100,32 +100,63 @@ class CaptureService : Service() {
             PixelFormat.RGBA_8888,
             2
         )
+imageReader?.setOnImageAvailableListener({ reader ->
 
-        imageReader?.setOnImageAvailableListener({ reader ->
+    val image = reader.acquireLatestImage()
 
-            val image = reader.acquireLatestImage()
+    if (image != null) {
+        try {
+            frameCount++
 
-            if (image != null) {
-                frameCount++
-                image.close()
+            val plane = image.planes[0]
+            val buffer = plane.buffer
+            val pixelStride = plane.pixelStride
+            val rowStride = plane.rowStride
 
-                if (frameCount % 30 == 0) {
-                    updateNotification(
-                        "Screen capture working: $frameCount frames"
-                    )
+            val width = image.width
+            val height = image.height
+
+            var greenPixels = 0
+            var redPixels = 0
+
+            // Examine the MACD panel area of the screen.
+            val startX = (width * 0.04).toInt()
+            val endX = (width * 0.60).toInt()
+            val startY = (height * 0.82).toInt()
+            val endY = (height * 0.92).toInt()
+
+            for (y in startY until endY step 3) {
+                for (x in startX until endX step 3) {
+
+                    val index = y * rowStride + x * pixelStride
+
+                    val r = buffer.get(index).toInt() and 0xFF
+                    val g = buffer.get(index + 1).toInt() and 0xFF
+                    val b = buffer.get(index + 2).toInt() and 0xFF
+
+                    if (g > r * 1.25 && g > b * 1.1) {
+                        greenPixels++
+                    }
+
+                    if (r > g * 1.25 && r > b * 1.15) {
+                        redPixels++
+                    }
                 }
             }
 
-        }, handler)
+            if (frameCount % 30 == 0) {
+                updateNotification(
+                    "Frames: $frameCount | MACD green: $greenPixels | red: $redPixels"
+                )
+            }
 
-        projection?.registerCallback(
-            object : MediaProjection.Callback() {
-                override fun onStop() {
-                    stopCapture()
-                    stopSelf()
-                }
-            },
-            handler
+        } finally {
+            image.close()
+        }
+    }
+
+}, handler)
+        
         )
 
         virtualDisplay = projection?.createVirtualDisplay(
