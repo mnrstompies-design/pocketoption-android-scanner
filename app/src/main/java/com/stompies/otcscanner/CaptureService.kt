@@ -25,7 +25,6 @@ class CaptureService : Service() {
     private var captureThread: HandlerThread? = null
 
     private var frameCount = 0
-
     private val channelId = "otc_capture"
 
     override fun onCreate() {
@@ -49,7 +48,7 @@ class CaptureService : Service() {
         startId: Int
     ): Int {
 
-        val notification = createNotification("Starting screen capture")
+        val notification = createNotification("Starting capture")
 
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(
@@ -112,28 +111,27 @@ class CaptureService : Service() {
 
                     val plane = image.planes[0]
                     val buffer = plane.buffer
-
                     val pixelStride = plane.pixelStride
                     val rowStride = plane.rowStride
 
-                    val greenPixels = intArrayOf(0)
-                    val redPixels = intArrayOf(0)
+                    var greenPixels = 0
+                    var redPixels = 0
 
-                    // Initial test region.
-                    val startX = (width * 0.04).toInt()
-                    val endX = (width * 0.60).toInt()
+                    // MACD panel area in split-screen mode.
+                    val startX = (width * 0.40).toInt()
+                    val endX = (width * 0.72).toInt()
                     val startY = (height * 0.82).toInt()
-                    val endY = (height * 0.92).toInt
-                    (val startX = (width * 0.40).toInt()
-val endX = (width * 0.72).toInt()
-val startY = (height * 0.82).toInt()
-val endY = (height * 0.94).toInt()
+                    val endY = (height * 0.94).toInt()
 
                     for (y in startY until endY step 3) {
                         for (x in startX until endX step 3) {
 
                             val index =
                                 y * rowStride + x * pixelStride
+
+                            if (index + 2 >= buffer.limit()) {
+                                continue
+                            }
 
                             val r = buffer.get(index).toInt() and 0xFF
                             val g = buffer.get(index + 1).toInt() and 0xFF
@@ -143,14 +141,14 @@ val endY = (height * 0.94).toInt()
                                 g > b * 1.1 &&
                                 g > 40
                             ) {
-                                greenPixels[0]++
+                                greenPixels++
                             }
 
                             if (r > g * 1.25 &&
                                 r > b * 1.15 &&
                                 r > 40
                             ) {
-                                redPixels[0]++
+                                redPixels++
                             }
                         }
                     }
@@ -158,8 +156,8 @@ val endY = (height * 0.94).toInt()
                     if (frameCount % 30 == 0) {
                         updateNotification(
                             "Frames: $frameCount | " +
-                            "Green: ${greenPixels[0]} | " +
-                            "Red: ${redPixels[0]}"
+                            "Green: $greenPixels | " +
+                            "Red: $redPixels"
                         )
                     }
 
@@ -195,7 +193,6 @@ val endY = (height * 0.94).toInt()
     }
 
     private fun createNotification(message: String): Notification {
-
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, channelId)
                 .setContentTitle("Pocket Option OTC Scanner")
@@ -221,7 +218,6 @@ val endY = (height * 0.94).toInt()
     }
 
     private fun stopCapture() {
-
         virtualDisplay?.release()
         virtualDisplay = null
 
