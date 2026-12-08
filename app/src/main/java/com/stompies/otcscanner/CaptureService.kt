@@ -123,7 +123,11 @@ class CaptureService : Service() {
                     val startX = (width * 0.04).toInt()
                     val endX = (width * 0.60).toInt()
                     val startY = (height * 0.82).toInt()
-                    val endY = (height * 0.92).toInt()
+                    val endY = (height * 0.92).toInt
+                    (val startX = (width * 0.40).toInt()
+val endX = (width * 0.72).toInt()
+val startY = (height * 0.82).toInt()
+val endY = (height * 0.94).toInt()
 
                     for (y in startY until endY step 3) {
                         for (x in startX until endX step 3) {
