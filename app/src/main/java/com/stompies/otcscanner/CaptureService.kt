@@ -1,4 +1,3 @@
-
 package com.stompies.otcscanner
 
 import android.app.Notification
@@ -24,6 +23,7 @@ class CaptureService : Service() {
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var captureThread: HandlerThread? = null
+
     private var frameCount = 0
 
     private val channelId = "otc_capture"
@@ -37,6 +37,7 @@ class CaptureService : Service() {
                 "OTC screen capture",
                 NotificationManager.IMPORTANCE_LOW
             )
+
             getSystemService(NotificationManager::class.java)
                 .createNotificationChannel(channel)
         }
@@ -62,7 +63,7 @@ class CaptureService : Service() {
 
         val resultCode = intent?.getIntExtra("resultCode", 0) ?: 0
 
-        val data = if (Build.VERSION.SDK_INT >= 33) {
+        val data: Intent? = if (Build.VERSION.SDK_INT >= 33) {
             intent?.getParcelableExtra("data", Intent::class.java)
         } else {
             @Suppress("DEPRECATION")
@@ -78,15 +79,15 @@ class CaptureService : Service() {
 
     private fun startCapture(resultCode: Int, data: Intent) {
 
-        val manager = getSystemService(MEDIA_PROJECTION_SERVICE)
-                as MediaProjectionManager
+        val manager = getSystemService(
+            MEDIA_PROJECTION_SERVICE
+        ) as MediaProjectionManager
 
         projection = manager.getMediaProjection(resultCode, data)
 
-        val metrics = resources.displayMetrics
-        val width = metrics.widthPixels
-        val height = metrics.heightPixels
-        val density = metrics.densityDpi
+        val width = resources.displayMetrics.widthPixels
+        val height = resources.displayMetrics.heightPixels
+        val density = resources.displayMetrics.densityDpi
 
         captureThread = HandlerThread("OTC-Capture").apply {
             start()
@@ -100,63 +101,79 @@ class CaptureService : Service() {
             PixelFormat.RGBA_8888,
             2
         )
-imageReader?.setOnImageAvailableListener({ reader ->
 
-    val image = reader.acquireLatestImage()
+        imageReader?.setOnImageAvailableListener({ reader ->
 
-    if (image != null) {
-        try {
-            frameCount++
+            val image = reader.acquireLatestImage()
 
-            val plane = image.planes[0]
-            val buffer = plane.buffer
-            val pixelStride = plane.pixelStride
-            val rowStride = plane.rowStride
+            if (image != null) {
+                try {
+                    frameCount++
 
-            val width = image.width
-            val height = image.height
+                    val plane = image.planes[0]
+                    val buffer = plane.buffer
 
-            var greenPixels = 0
-            var redPixels = 0
+                    val pixelStride = plane.pixelStride
+                    val rowStride = plane.rowStride
 
-            // Examine the MACD panel area of the screen.
-            val startX = (width * 0.04).toInt()
-            val endX = (width * 0.60).toInt()
-            val startY = (height * 0.82).toInt()
-            val endY = (height * 0.92).toInt()
+                    val greenPixels = intArrayOf(0)
+                    val redPixels = intArrayOf(0)
 
-            for (y in startY until endY step 3) {
-                for (x in startX until endX step 3) {
+                    // Initial test region.
+                    val startX = (width * 0.04).toInt()
+                    val endX = (width * 0.60).toInt()
+                    val startY = (height * 0.82).toInt()
+                    val endY = (height * 0.92).toInt()
 
-                    val index = y * rowStride + x * pixelStride
+                    for (y in startY until endY step 3) {
+                        for (x in startX until endX step 3) {
 
-                    val r = buffer.get(index).toInt() and 0xFF
-                    val g = buffer.get(index + 1).toInt() and 0xFF
-                    val b = buffer.get(index + 2).toInt() and 0xFF
+                            val index =
+                                y * rowStride + x * pixelStride
 
-                    if (g > r * 1.25 && g > b * 1.1) {
-                        greenPixels++
+                            val r = buffer.get(index).toInt() and 0xFF
+                            val g = buffer.get(index + 1).toInt() and 0xFF
+                            val b = buffer.get(index + 2).toInt() and 0xFF
+
+                            if (g > r * 1.25 &&
+                                g > b * 1.1 &&
+                                g > 40
+                            ) {
+                                greenPixels[0]++
+                            }
+
+                            if (r > g * 1.25 &&
+                                r > b * 1.15 &&
+                                r > 40
+                            ) {
+                                redPixels[0]++
+                            }
+                        }
                     }
 
-                    if (r > g * 1.25 && r > b * 1.15) {
-                        redPixels++
+                    if (frameCount % 30 == 0) {
+                        updateNotification(
+                            "Frames: $frameCount | " +
+                            "Green: ${greenPixels[0]} | " +
+                            "Red: ${redPixels[0]}"
+                        )
                     }
+
+                } finally {
+                    image.close()
                 }
             }
 
-            if (frameCount % 30 == 0) {
-                updateNotification(
-                    "Frames: $frameCount | MACD green: $greenPixels | red: $redPixels"
-                )
-            }
+        }, handler)
 
-        } finally {
-            image.close()
-        }
-    }
-
-}, handler)
-        
+        projection?.registerCallback(
+            object : MediaProjection.Callback() {
+                override fun onStop() {
+                    stopCapture()
+                    stopSelf()
+                }
+            },
+            handler
         )
 
         virtualDisplay = projection?.createVirtualDisplay(
@@ -170,7 +187,7 @@ imageReader?.setOnImageAvailableListener({ reader ->
             handler
         )
 
-        updateNotification("Screen capture active. Waiting for frames.")
+        updateNotification("Screen capture active")
     }
 
     private fun createNotification(message: String): Notification {
@@ -192,11 +209,15 @@ imageReader?.setOnImageAvailableListener({ reader ->
     }
 
     private fun updateNotification(message: String) {
-        val manager = getSystemService(NotificationManager::class.java)
+        val manager = getSystemService(
+            NotificationManager::class.java
+        )
+
         manager.notify(1, createNotification(message))
     }
 
     private fun stopCapture() {
+
         virtualDisplay?.release()
         virtualDisplay = null
 
@@ -214,5 +235,7 @@ imageReader?.setOnImageAvailableListener({ reader ->
         super.onDestroy()
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onBind(intent: Intent?): IBinder? {
+        return null
+    }
 }
