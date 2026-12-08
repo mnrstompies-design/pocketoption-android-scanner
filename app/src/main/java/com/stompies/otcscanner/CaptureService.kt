@@ -118,10 +118,10 @@ class CaptureService : Service() {
                     var redPixels = 0
 
                     // MACD panel area in split-screen mode.
-                    val startX = (width * 0.40).toInt()
-                    val endX = (width * 0.72).toInt()
-                    val startY = (height * 0.82).toInt()
-                    val endY = (height * 0.94).toInt()
+                    val startX = (width * 0.07).toInt()
+                    val endX = (width * 0.55).toInt()
+                    val startY = (height * 0.89).toInt()
+                    val endY = (height * 0.98).toInt()
 
                     for (y in startY until endY step 3) {
                         for (x in startX until endX step 3) {
